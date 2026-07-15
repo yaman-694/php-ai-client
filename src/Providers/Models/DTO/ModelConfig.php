@@ -302,11 +302,14 @@ class ModelConfig extends AbstractDataTransferObject
     }
 
     /**
-     * Sets the maximum tokens.
+     * Sets the maximum number of tokens the model may generate as output for a single request.
+     *
+     * This caps the output side of the model and is unrelated to how many input tokens the model accepts,
+     * which is exposed as the model's max input tokens metadata (see ModelMetadata::getMaxInputTokens()).
      *
      * @since 0.1.0
      *
-     * @param int $maxTokens The maximum tokens.
+     * @param int $maxTokens The maximum number of output tokens to generate.
      */
     public function setMaxTokens(int $maxTokens): void
     {
@@ -314,11 +317,11 @@ class ModelConfig extends AbstractDataTransferObject
     }
 
     /**
-     * Gets the maximum tokens.
+     * Gets the maximum number of tokens the model may generate as output for a single request.
      *
      * @since 0.1.0
      *
-     * @return int|null The maximum tokens.
+     * @return int|null The maximum number of output tokens to generate.
      */
     public function getMaxTokens(): ?int
     {

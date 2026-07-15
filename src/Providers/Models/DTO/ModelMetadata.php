@@ -14,6 +14,10 @@ use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
  * This class contains information about a specific AI model, including
  * its identifier, display name, supported capabilities, and configuration options.
  *
+ * Note that the max input tokens value describes the input side of the model (how many tokens the model accepts
+ * as prompt input, commonly referred to as the context window), while the maxTokens model configuration option
+ * caps the output side (how many tokens the model may generate for a single request).
+ *
  * @since 0.1.0
  *
  * @phpstan-import-type SupportedOptionArrayShape from SupportedOption
@@ -22,7 +26,8 @@ use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
  *     id: string,
  *     name: string,
  *     supportedCapabilities: list<string>,
- *     supportedOptions: list<SupportedOptionArrayShape>
+ *     supportedOptions: list<SupportedOptionArrayShape>,
+ *     maxInputTokens?: int
  * }
  *
  * @extends AbstractDataTransferObject<ModelMetadataArrayShape>
@@ -33,6 +38,7 @@ class ModelMetadata extends AbstractDataTransferObject
     public const KEY_NAME = 'name';
     public const KEY_SUPPORTED_CAPABILITIES = 'supportedCapabilities';
     public const KEY_SUPPORTED_OPTIONS = 'supportedOptions';
+    public const KEY_MAX_INPUT_TOKENS = 'maxInputTokens';
 
     /**
      * @var string The model's unique identifier.
@@ -54,6 +60,11 @@ class ModelMetadata extends AbstractDataTransferObject
      */
     protected array $supportedOptions;
 
+    /**
+     * @var int|null The maximum number of input tokens the model accepts (its context window), if known.
+     */
+    protected ?int $maxInputTokens;
+
 
     /**
      * Constructor.
@@ -64,11 +75,18 @@ class ModelMetadata extends AbstractDataTransferObject
      * @param string $name The model's display name.
      * @param list<CapabilityEnum> $supportedCapabilities The model's supported capabilities.
      * @param list<SupportedOption> $supportedOptions The model's supported configuration options.
+     * @param int|null $maxInputTokens The maximum number of input tokens the model accepts (its context window),
+     *                                 or null if unknown.
      *
-     * @throws InvalidArgumentException If arrays are not lists.
+     * @throws InvalidArgumentException If arrays are not lists or the max input tokens value is not positive.
      */
-    public function __construct(string $id, string $name, array $supportedCapabilities, array $supportedOptions)
-    {
+    public function __construct(
+        string $id,
+        string $name,
+        array $supportedCapabilities,
+        array $supportedOptions,
+        ?int $maxInputTokens = null
+    ) {
         if (!array_is_list($supportedCapabilities)) {
             throw new InvalidArgumentException('Supported capabilities must be a list array.');
         }
@@ -77,10 +95,15 @@ class ModelMetadata extends AbstractDataTransferObject
             throw new InvalidArgumentException('Supported options must be a list array.');
         }
 
+        if ($maxInputTokens !== null && $maxInputTokens <= 0) {
+            throw new InvalidArgumentException('Max input tokens must be a positive integer.');
+        }
+
         $this->id = $id;
         $this->name = $name;
         $this->supportedCapabilities = $supportedCapabilities;
         $this->supportedOptions = $supportedOptions;
+        $this->maxInputTokens = $maxInputTokens;
     }
 
     /**
@@ -132,6 +155,21 @@ class ModelMetadata extends AbstractDataTransferObject
     }
 
     /**
+     * Gets the maximum number of input tokens the model accepts, commonly referred to as its context window.
+     *
+     * This describes the input side of the model and is unrelated to the maxTokens model configuration option,
+     * which caps how many tokens the model may generate as output for a single request.
+     *
+     * @since n.e.x.t
+     *
+     * @return int|null The maximum input token count, or null if unknown.
+     */
+    public function getMaxInputTokens(): ?int
+    {
+        return $this->maxInputTokens;
+    }
+
+    /**
      * {@inheritDoc}
      *
      * @since 0.1.0
@@ -162,6 +200,10 @@ class ModelMetadata extends AbstractDataTransferObject
                     'items' => SupportedOption::getJsonSchema(),
                     'description' => 'The model\'s supported configuration options.',
                 ],
+                self::KEY_MAX_INPUT_TOKENS => [
+                    'type' => 'integer',
+                    'description' => 'The maximum number of input tokens the model accepts (its context window).',
+                ],
             ],
             'required' => [self::KEY_ID, self::KEY_NAME, self::KEY_SUPPORTED_CAPABILITIES, self::KEY_SUPPORTED_OPTIONS],
         ];
@@ -176,7 +218,7 @@ class ModelMetadata extends AbstractDataTransferObject
      */
     public function toArray(): array
     {
-        return [
+        $data = [
             self::KEY_ID => $this->id,
             self::KEY_NAME => $this->name,
             self::KEY_SUPPORTED_CAPABILITIES => array_map(
@@ -188,6 +230,12 @@ class ModelMetadata extends AbstractDataTransferObject
                 $this->supportedOptions
             ),
         ];
+
+        if ($this->maxInputTokens !== null) {
+            $data[self::KEY_MAX_INPUT_TOKENS] = $this->maxInputTokens;
+        }
+
+        return $data;
     }
 
     /**
@@ -214,7 +262,8 @@ class ModelMetadata extends AbstractDataTransferObject
             array_map(
                 static fn(array $optionData): SupportedOption => SupportedOption::fromArray($optionData),
                 $array[self::KEY_SUPPORTED_OPTIONS]
-            )
+            ),
+            $array[self::KEY_MAX_INPUT_TOKENS] ?? null
         );
     }
 

@@ -8,6 +8,7 @@ use JsonSerializable;
 use PHPUnit\Framework\TestCase;
 use WordPress\AiClient\Common\Contracts\WithArrayTransformationInterface;
 use WordPress\AiClient\Common\Contracts\WithJsonSchemaInterface;
+use WordPress\AiClient\Common\Exception\InvalidArgumentException;
 use WordPress\AiClient\Providers\Models\DTO\ModelMetadata;
 use WordPress\AiClient\Providers\Models\DTO\SupportedOption;
 use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
@@ -483,5 +484,161 @@ class ModelMetadataTest extends TestCase
         foreach ($originalCaps as $index => $cap) {
             $this->assertSame($cap, $clonedCaps[$index]);
         }
+    }
+
+    /**
+     * Tests constructor with max input tokens.
+     *
+     * @return void
+     */
+    public function testConstructorWithMaxInputTokens(): void
+    {
+        $metadata = new ModelMetadata(
+            'gpt-4o',
+            'GPT-4o',
+            [CapabilityEnum::textGeneration()],
+            [$this->createSampleOption()],
+            128000
+        );
+
+        $this->assertEquals(128000, $metadata->getMaxInputTokens());
+    }
+
+    /**
+     * Tests that max input tokens defaults to null.
+     *
+     * @return void
+     */
+    public function testMaxInputTokensDefaultsToNull(): void
+    {
+        $metadata = new ModelMetadata('simple-model', 'Simple Model', [], []);
+
+        $this->assertNull($metadata->getMaxInputTokens());
+    }
+
+    /**
+     * Tests constructor rejects non-positive max input tokens values.
+     *
+     * @dataProvider invalidMaxInputTokensProvider
+     * @param int $maxInputTokens
+     * @return void
+     */
+    public function testConstructorRejectsNonPositiveMaxInputTokens(int $maxInputTokens): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Max input tokens must be a positive integer.');
+
+        new ModelMetadata('simple-model', 'Simple Model', [], [], $maxInputTokens);
+    }
+
+    /**
+     * Provides invalid max input tokens values.
+     *
+     * @return array<string, array{int}>
+     */
+    public function invalidMaxInputTokensProvider(): array
+    {
+        return [
+            'zero' => [0],
+            'negative' => [-4096],
+        ];
+    }
+
+    /**
+     * Tests toArray includes max input tokens when set.
+     *
+     * @return void
+     */
+    public function testToArrayIncludesMaxInputTokens(): void
+    {
+        $metadata = new ModelMetadata('gpt-4o', 'GPT-4o', [], [], 128000);
+        $array = $metadata->toArray();
+
+        $this->assertArrayHasKey(ModelMetadata::KEY_MAX_INPUT_TOKENS, $array);
+        $this->assertEquals(128000, $array[ModelMetadata::KEY_MAX_INPUT_TOKENS]);
+    }
+
+    /**
+     * Tests toArray excludes max input tokens when not set.
+     *
+     * @return void
+     */
+    public function testToArrayExcludesMaxInputTokensWhenNull(): void
+    {
+        $metadata = new ModelMetadata('simple-model', 'Simple Model', [], []);
+        $array = $metadata->toArray();
+
+        $this->assertArrayNotHasKey(ModelMetadata::KEY_MAX_INPUT_TOKENS, $array);
+    }
+
+    /**
+     * Tests fromArray with max input tokens.
+     *
+     * @return void
+     */
+    public function testFromArrayWithMaxInputTokens(): void
+    {
+        $metadata = ModelMetadata::fromArray([
+            ModelMetadata::KEY_ID => 'gpt-4o',
+            ModelMetadata::KEY_NAME => 'GPT-4o',
+            ModelMetadata::KEY_SUPPORTED_CAPABILITIES => [],
+            ModelMetadata::KEY_SUPPORTED_OPTIONS => [],
+            ModelMetadata::KEY_MAX_INPUT_TOKENS => 128000,
+        ]);
+
+        $this->assertEquals(128000, $metadata->getMaxInputTokens());
+    }
+
+    /**
+     * Tests fromArray without max input tokens still works.
+     *
+     * @return void
+     */
+    public function testFromArrayWithoutMaxInputTokens(): void
+    {
+        $metadata = ModelMetadata::fromArray([
+            ModelMetadata::KEY_ID => 'simple-model',
+            ModelMetadata::KEY_NAME => 'Simple Model',
+            ModelMetadata::KEY_SUPPORTED_CAPABILITIES => [],
+            ModelMetadata::KEY_SUPPORTED_OPTIONS => [],
+        ]);
+
+        $this->assertNull($metadata->getMaxInputTokens());
+    }
+
+    /**
+     * Tests round-trip array transformation with max input tokens.
+     *
+     * @return void
+     */
+    public function testArrayRoundTripWithMaxInputTokens(): void
+    {
+        $original = new ModelMetadata(
+            'gpt-4o',
+            'GPT-4o',
+            [CapabilityEnum::textGeneration()],
+            [$this->createSampleOption()],
+            128000
+        );
+        $restored = ModelMetadata::fromArray($original->toArray());
+
+        $this->assertEquals($original->getId(), $restored->getId());
+        $this->assertEquals($original->getName(), $restored->getName());
+        $this->assertEquals($original->getMaxInputTokens(), $restored->getMaxInputTokens());
+    }
+
+    /**
+     * Tests JSON schema includes max input tokens property but not in required.
+     *
+     * @return void
+     */
+    public function testJsonSchemaIncludesMaxInputTokens(): void
+    {
+        $schema = ModelMetadata::getJsonSchema();
+
+        $this->assertArrayHasKey(ModelMetadata::KEY_MAX_INPUT_TOKENS, $schema['properties']);
+        $this->assertEquals('integer', $schema['properties'][ModelMetadata::KEY_MAX_INPUT_TOKENS]['type']);
+        $this->assertArrayHasKey('description', $schema['properties'][ModelMetadata::KEY_MAX_INPUT_TOKENS]);
+        $this->assertNotContains(ModelMetadata::KEY_MAX_INPUT_TOKENS, $schema['required']);
     }
 }
